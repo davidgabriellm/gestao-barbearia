@@ -1,8 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FiBox, FiEdit2, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { FiBox, FiEdit2, FiHelpCircle, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -15,6 +24,8 @@ import { useInactiveItem } from '@/hooks/item/useInactiveItem'
 import { useActiveItem } from '@/hooks/item/useActiveItem'
 import { useUpdateItem } from '@/hooks/item/useUpdateItem'
 import { useDeleteItem } from '@/hooks/item/useDeleteItem'
+import type { ItemResponse } from '@/hooks/item/types'
+import { showToast } from '@/lib/toast'
 import { getApiErrorMessage } from '@/services/apiError'
 
 const schema = z.object({
@@ -43,6 +54,8 @@ const formatMoneyInput = (value: string) => {
 export function Produtos() {
   const [modal, setModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [productToDelete, setProductToDelete] = useState<Pick<ItemResponse, 'id' | 'nome'> | null>(null)
+  const cancelDeleteButton = useRef<HTMLButtonElement>(null)
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -67,9 +80,22 @@ export function Produtos() {
 
   const submit = (data: FormData) => {
     const payload = { nome: data.nome, preco: parsePrice(data.preco), estoque: data.estoque }
-    const options = { onSuccess: () => { form.reset(); setModal(false); setEditingId(null) } }
-    if (editingId) updateMutation.mutate({ id: editingId, payload: { ...payload, tipo: 'PRODUTO' } }, options)
-    else createMutation.mutate(payload, options)
+    const onSuccess = () => {
+      form.reset()
+      setModal(false)
+      setEditingId(null)
+    }
+
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, payload: { ...payload, tipo: 'PRODUTO' } }, { onSuccess })
+    } else {
+      createMutation.mutate(payload, {
+        onSuccess: () => {
+          onSuccess()
+          showToast({ type: 'success', text: 'Produto criado com sucesso', position: 'top' })
+        },
+      })
+    }
   }
 
   const editProduct = (item: (typeof items)[number]) => {
@@ -78,8 +104,29 @@ export function Produtos() {
     setModal(true)
   }
 
+  const confirmDelete = () => {
+    if (!productToDelete || deleteMutation.isPending) return
+
+    deleteMutation.mutate(productToDelete.id, {
+      onSuccess: () => {
+        setProductToDelete(null)
+        showToast({ type: 'success', text: 'Produto excluído com sucesso', position: 'top' })
+      },
+    })
+  }
+
   return (
-    <>
+    <AlertDialog
+      open={productToDelete !== null}
+      onOpenChange={(open, event) => {
+        if (open) return
+        if (deleteMutation.isPending) {
+          event.cancel()
+          return
+        }
+        setProductToDelete(null)
+      }}
+    >
       <div className="mb-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
         <div>
           <p className="text-sm font-bold tracking-[0.12em] text-primary">GESTÃO</p>
@@ -93,10 +140,10 @@ export function Produtos() {
         </Button>
       </div>
       <Card className="overflow-hidden rounded-2xl border shadow-sm">
-        {(deleteMutation.error || activeMutation.error || inactiveMutation.error) && (
+        {(activeMutation.error || inactiveMutation.error) && (
           <p className="border-b px-6 py-3 text-base text-red-600">
             {getApiErrorMessage(
-              deleteMutation.error ?? activeMutation.error ?? inactiveMutation.error,
+              activeMutation.error ?? inactiveMutation.error,
               'Não foi possível concluir a ação no produto.',
             )}
           </p>
@@ -155,7 +202,19 @@ export function Produtos() {
                   </td>
                   <td className="px-6 py-6"><div className="flex items-center gap-2">
                     <button type="button" title="Editar" aria-label="Editar produto" onClick={() => editProduct(item)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-amber-500/15 hover:text-amber-300"><FiEdit2 /></button>
-                    <button type="button" title="Excluir permanentemente" aria-label="Excluir produto permanentemente" disabled={deleteMutation.isPending} onClick={() => window.confirm(`Excluir permanentemente ${item.nome}? Esta ação é irreversível. Produtos com histórico devem ser inativados.`) && deleteMutation.mutate(item.id)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"><FiTrash2 /></button>
+                    <AlertDialogTrigger
+                      type="button"
+                      title="Excluir permanentemente"
+                      aria-label="Excluir produto permanentemente"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => {
+                        deleteMutation.reset()
+                        setProductToDelete(item)
+                      }}
+                      className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
+                    >
+                      <FiTrash2 />
+                    </AlertDialogTrigger>
                   </div></td>
                 </tr>
               ))
@@ -169,6 +228,53 @@ export function Produtos() {
           onPageChange={setPage}
         />
       </Card>
+      <AlertDialogContent
+        initialFocus={cancelDeleteButton}
+        className="w-[calc(100%-2rem)] justify-items-center gap-4 rounded-2xl p-6 text-center shadow-xl data-[size=default]:max-w-md sm:p-8 data-[size=default]:sm:max-w-md"
+      >
+        <AlertDialogCancel
+          aria-label="Fechar confirmação de exclusão"
+          variant="ghost"
+          size="icon-lg"
+          disabled={deleteMutation.isPending}
+          className="absolute top-3 right-3 text-muted-foreground"
+        >
+          <FiX aria-hidden="true" />
+        </AlertDialogCancel>
+        <FiHelpCircle aria-hidden="true" className="size-14 text-sky-600 dark:text-sky-300" />
+        <AlertDialogTitle className="text-xl font-semibold">
+          Você deseja realmente excluir esse produto?
+        </AlertDialogTitle>
+        <AlertDialogDescription className="text-sm">
+          <strong className="block break-words text-foreground">{productToDelete?.nome}</strong>
+          A exclusão é permanente. Produtos com histórico devem ser inativados.
+        </AlertDialogDescription>
+        {deleteMutation.error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {getApiErrorMessage(deleteMutation.error, 'Não foi possível excluir o produto.')}
+          </p>
+        )}
+        <div className="mt-1 flex justify-center gap-3">
+          <AlertDialogAction
+            type="button"
+            variant="destructive"
+            size="lg"
+            disabled={deleteMutation.isPending}
+            onClick={confirmDelete}
+            className="h-10 min-w-20 text-sm"
+          >
+            {deleteMutation.isPending ? 'Excluindo...' : 'Sim'}
+          </AlertDialogAction>
+          <AlertDialogCancel
+            ref={cancelDeleteButton}
+            size="lg"
+            disabled={deleteMutation.isPending}
+            className="h-10 min-w-20 text-sm"
+          >
+            Não
+          </AlertDialogCancel>
+        </div>
+      </AlertDialogContent>
       {modal && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-5" onMouseDown={() => setModal(false)}>
           <div className="relative w-full max-w-xl rounded-2xl bg-background p-8 shadow-xl" onMouseDown={(event) => event.stopPropagation()}>
@@ -204,6 +310,6 @@ export function Produtos() {
           </div>
         </div>
       )}
-    </>
+    </AlertDialog>
   )
 }

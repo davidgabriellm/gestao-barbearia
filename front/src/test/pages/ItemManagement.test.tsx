@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { Produtos } from '@/pages/Produtos'
 import { Servicos } from '@/pages/Servicos'
 import { server } from '../mocks/server'
@@ -162,7 +163,7 @@ describe('listagens de serviços e produtos', () => {
         }, { status: 201 })
       }),
     )
-    renderWithProviders(<Produtos />)
+    renderWithProviders(<Toaster><Produtos /></Toaster>)
 
     expect(await screen.findByText('Nenhum produto encontrado.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Novo produto' }))
@@ -174,12 +175,70 @@ describe('listagens de serviços e produtos', () => {
 
     expect(await screen.findByText('Informe um estoque válido')).toBeInTheDocument()
     expect(payload).toBeUndefined()
+    expect(screen.queryByText('Produto criado com sucesso')).not.toBeInTheDocument()
 
     await user.clear(screen.getByLabelText('Estoque inicial'))
     await user.type(screen.getByLabelText('Estoque inicial'), '5')
     await user.click(screen.getByRole('button', { name: 'Adicionar produto' }))
 
     await waitFor(() => expect(payload).toEqual({ nome: 'Pomada', preco: 35, estoque: 5 }))
+    const toastTitle = await screen.findByText('Produto criado com sucesso')
+    const toast = toastTitle.closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(toast?.closest('[data-slot="toast-viewport"]')).toHaveAttribute('data-position', 'top')
+    expect(toast?.querySelector('[data-slot="toast-icon"] svg')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByLabelText('Nome do produto')).not.toBeInTheDocument())
+  })
+
+  it('confirma a exclusão do produto e exibe o toast somente após sucesso', async () => {
+    const user = userEvent.setup()
+    const product = { id: 'produto-1', nome: 'Pomada', tipo: 'PRODUTO', preco: 35, estoque: 5, ativo: true }
+    let attempts = 0
+    let deleted = false
+    server.use(
+      http.get(ITEMS_URL, () => HttpResponse.json({
+        ...pageResponse(0, deleted ? 0 : 1),
+        totalElements: deleted ? 0 : 1,
+        content: deleted ? [] : [product],
+      })),
+      http.delete(`${ITEMS_URL}/${product.id}`, () => {
+        attempts += 1
+        if (attempts === 1) {
+          return HttpResponse.json({ message: 'Não foi possível excluir a pomada.' }, { status: 409 })
+        }
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderWithProviders(<Toaster><Produtos /></Toaster>)
+
+    const deleteButton = await screen.findByRole('button', { name: 'Excluir produto permanentemente' })
+    const openConfirmation = async () => {
+      await user.click(deleteButton)
+      return within(await screen.findByRole('alertdialog', { name: 'Você deseja realmente excluir esse produto?' }))
+    }
+
+    const cancelDialog = await openConfirmation()
+    expect(cancelDialog.getByText('Pomada')).toBeVisible()
+    await user.click(cancelDialog.getByRole('button', { name: 'Não' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    const closeDialog = await openConfirmation()
+    await user.click(closeDialog.getByRole('button', { name: 'Fechar confirmação de exclusão' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(attempts).toBe(0)
+
+    const confirmDialog = await openConfirmation()
+    await user.click(confirmDialog.getByRole('button', { name: 'Sim' }))
+    expect(await confirmDialog.findByRole('alert')).toHaveTextContent('Não foi possível excluir a pomada.')
+    expect(screen.queryByText('Produto excluído com sucesso')).not.toBeInTheDocument()
+
+    await user.click(confirmDialog.getByRole('button', { name: 'Sim' }))
+    const toast = (await screen.findByText('Produto excluído com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(toast?.closest('[data-slot="toast-viewport"]')).toHaveAttribute('data-position', 'top')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(await screen.findByText('Nenhum produto encontrado.')).toBeInTheDocument()
+    expect(attempts).toBe(2)
   })
 })
