@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: barbeiro-financeiro
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 604800000
+
+backup:
+  diretorio: ${BACKUP_DIRECTORY:backups}
+  tamanho-maximo-bytes: ${BACKUP_MAX_SIZE_BYTES:536870912}
+  pg-dump: ${BACKUP_PG_DUMP:pg_dump}
+  pg-restore: ${BACKUP_PG_RESTORE:pg_restore}
+  timeout-segundos: ${BACKUP_TIMEOUT_SECONDS:300}
+
+server:
+  port: 8080
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
