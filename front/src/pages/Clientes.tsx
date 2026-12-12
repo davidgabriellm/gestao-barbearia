@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FiEdit2, FiPlus, FiSearch, FiTrash2, FiUser, FiX } from 'react-icons/fi'
+import { FiEdit2, FiPlus, FiTrash2, FiUser, FiX } from 'react-icons/fi'
+import { ListSearch } from '@/components/ListSearch'
 import { Button } from '@/components/ui/button'
+import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { ConfirmActionDialogContent } from '@/components/ConfirmActionDialogContent'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,6 +17,7 @@ import { useUpdateCliente } from '@/hooks/cliente/useUpdateCliente'
 import { useDeleteCliente } from '@/hooks/cliente/useDeleteCliente'
 import { useActiveCliente } from '@/hooks/cliente/useActiveCliente'
 import { useInactiveCliente } from '@/hooks/cliente/useInactiveCliente'
+import { showToast } from '@/lib/toast'
 import { getApiErrorMessage } from '@/services/apiError'
 
 const schema = z.object({
@@ -40,6 +44,7 @@ export function Clientes() {
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const { data: clientes = [], isLoading, error } = useAllClientes()
+  const [clienteToDelete, setClienteToDelete] = useState<(typeof clientes)[number] | null>(null)
   const createClienteMutation = useCreateCliente()
   const updateClienteMutation = useUpdateCliente()
   const deleteClienteMutation = useDeleteCliente()
@@ -68,7 +73,17 @@ export function Clientes() {
 
   const submit = (data: ClienteForm) => {
     const payload = { nome: data.nome, telefone: data.telefone?.trim() || null }
-    const options = { onSuccess: () => { form.reset(); setModal(false); setEditingId(null) } }
+    const options = {
+      onSuccess: () => {
+        form.reset()
+        setModal(false)
+        setEditingId(null)
+        showToast({
+          type: 'success',
+          text: editingId ? 'Cliente atualizado com sucesso' : 'Cliente cadastrado com sucesso',
+        })
+      },
+    }
     if (editingId) updateClienteMutation.mutate({ id: editingId, payload }, options)
     else createClienteMutation.mutate(payload, options)
   }
@@ -79,8 +94,26 @@ export function Clientes() {
     setModal(true)
   }
 
+  const deleteCliente = () => {
+    if (!clienteToDelete || deleteClienteMutation.isPending) return
+
+    deleteClienteMutation.mutate(clienteToDelete.id, {
+      onSuccess: () => {
+        setClienteToDelete(null)
+        showToast({ type: 'success', text: 'Cliente excluído com sucesso' })
+      },
+    })
+  }
+
   return (
-    <>
+    <AlertDialog
+      open={clienteToDelete !== null}
+      onOpenChange={(open, event) => {
+        if (open) return
+        if (deleteClienteMutation.isPending) return event.cancel()
+        setClienteToDelete(null)
+      }}
+    >
       <div className="mb-8 flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
         <div>
           <p className="text-[11px] font-bold tracking-[0.12em] text-primary">
@@ -90,7 +123,7 @@ export function Clientes() {
             Clientes
           </h1>
           <p className="text-base leading-6 text-muted-foreground">
-            Conheça quem mantém sua cadeira em movimento.
+            {filteredClientes.length === 1 ? '1 cliente cadastrado' : `${filteredClientes.length} clientes cadastrados`}
           </p>
         </div>
         <Button
@@ -101,35 +134,21 @@ export function Clientes() {
           <FiPlus /> Novo cliente
         </Button>
       </div>
-      <Card className="overflow-hidden rounded-xl border shadow-sm">
-        {(deleteClienteMutation.error || activeClienteMutation.error || inactiveClienteMutation.error) && (
+      <ListSearch
+        placeholder="Buscar por nome ou telefone"
+        value={searchInput}
+        onChange={setSearchInput}
+        onSearch={setAppliedSearch}
+      />
+      <Card className="overflow-hidden rounded-xl border bg-panel pt-0 shadow-sm">
+        {(activeClienteMutation.error || inactiveClienteMutation.error) && (
           <p className="border-b px-5 py-3 text-base text-red-600">
             {getApiErrorMessage(
-              deleteClienteMutation.error ?? activeClienteMutation.error ?? inactiveClienteMutation.error,
+              activeClienteMutation.error ?? inactiveClienteMutation.error,
               'Não foi possível concluir a ação no cliente.',
             )}
           </p>
         )}
-        <div className="flex flex-col items-stretch justify-between gap-4 border-b bg-muted/20 p-5 text-lg sm:flex-row sm:items-center">
-          <form className="flex w-full max-w-lg items-center gap-2" onSubmit={(event) => {
-            event.preventDefault()
-            setAppliedSearch(searchInput.trim())
-          }}>
-            <input
-              aria-label="Buscar cliente"
-              placeholder="Buscar cliente"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            />
-            <Button type="submit" variant="outline" className="h-10 gap-2 rounded-lg bg-transparent px-4 text-sm hover:bg-muted/50">
-              <FiSearch /> Buscar
-            </Button>
-          </form>
-          <span className="text-sm text-muted-foreground">
-            {filteredClientes.length} clientes cadastrados
-          </span>
-        </div>
         <table className="w-full min-w-[700px] border-collapse text-lg [&_td]:text-lg [&_th]:text-sm">
           <thead className="bg-muted/40">
             <tr>
@@ -229,7 +248,19 @@ export function Clientes() {
                   <td className="px-5 py-5">
                     <div className="flex items-center gap-2">
                       <button type="button" title="Editar" aria-label="Editar cliente" onClick={() => editCliente(cliente)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-amber-500/15 hover:text-amber-300"><FiEdit2 /></button>
-                      <button type="button" title="Excluir permanentemente" aria-label="Excluir cliente permanentemente" disabled={deleteClienteMutation.isPending} onClick={() => window.confirm(`Excluir permanentemente ${cliente.nome}? Esta ação é irreversível. Clientes com histórico devem ser inativados.`) && deleteClienteMutation.mutate(cliente.id)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"><FiTrash2 /></button>
+                      <AlertDialogTrigger
+                        type="button"
+                        title="Excluir permanentemente"
+                        aria-label="Excluir cliente permanentemente"
+                        disabled={deleteClienteMutation.isPending}
+                        onClick={() => {
+                          deleteClienteMutation.reset()
+                          setClienteToDelete(cliente)
+                        }}
+                        className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
+                      >
+                        <FiTrash2 />
+                      </AlertDialogTrigger>
                     </div>
                   </td>
                 </tr>
@@ -314,6 +345,13 @@ export function Clientes() {
           </div>
         </div>
       )}
-    </>
+      <ConfirmActionDialogContent
+        itemLabel="cliente"
+        itemName={clienteToDelete?.nome}
+        isPending={deleteClienteMutation.isPending}
+        error={deleteClienteMutation.error}
+        onConfirm={deleteCliente}
+      />
+    </AlertDialog>
   )
 }

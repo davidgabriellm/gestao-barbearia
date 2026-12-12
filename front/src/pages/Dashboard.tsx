@@ -177,7 +177,7 @@ export function Dashboard() {
       </div>
 
       <div className="mb-5 grid gap-5 lg:grid-cols-[1.8fr_1fr]">
-        <Card className="min-w-0 rounded-2xl border-white/10 bg-[#181512]">
+        <Card className="min-w-0 rounded-2xl border-white/10 bg-panel">
           <CardHeader className="flex flex-row items-start justify-between gap-4">
             <div>
               <CardTitle className="text-lg">Últimos 7 dias</CardTitle>
@@ -252,7 +252,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-white/10 bg-[#181512]">
+        <Card className="rounded-2xl border-white/10 bg-panel">
           <CardHeader>
             <CardTitle className="text-lg">Estoque baixo</CardTitle>
             <CardDescription>Produtos com até 5 unidades</CardDescription>
@@ -283,7 +283,7 @@ export function Dashboard() {
         </Card>
       </div>
 
-      <Card className="rounded-2xl border-white/10 bg-[#181512]">
+      <Card className="rounded-2xl border-white/10 bg-panel">
         <CardHeader className="flex flex-row items-center justify-between gap-4">
           <div>
             <CardTitle className="text-lg">Vendas recentes</CardTitle>
@@ -355,7 +355,7 @@ function MetricCard({
 }) {
   return (
     <Card
-      className={`h-full rounded-2xl bg-[#181512] p-5 ${
+      className={`h-full rounded-2xl bg-panel p-5 ${
         highlight
           ? 'border-primary/40 shadow-[0_0_24px_rgba(233,168,68,0.08)]'
           : 'border-white/10'

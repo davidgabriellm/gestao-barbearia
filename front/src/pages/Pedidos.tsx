@@ -7,8 +7,8 @@ import {
   FiMinus,
   FiX,
   FiXCircle,
-  FiSearch,
 } from 'react-icons/fi'
+import { ListSearch } from '@/components/ListSearch'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { PaginationControls } from '@/components/PaginationControls'
@@ -19,7 +19,9 @@ import { useCreateVenda } from '@/hooks/venda/useCreateVenda'
 import { useUpdateVenda } from '@/hooks/venda/useUpdateVenda'
 import { useCancelVenda } from '@/hooks/venda/useCancelVenda'
 import type { FormaPagamento, StatusVenda } from '@/hooks/venda/types'
-import { getApiErrorMessage } from '@/services/apiError'
+import { showToast } from '@/lib/toast'
+import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { ConfirmActionDialogContent } from '@/components/ConfirmActionDialogContent'
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
@@ -35,6 +37,7 @@ const paymentLabels: Record<FormaPagamento, string> = {
 export function Pedidos() {
   const [form, setForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [orderToCancel, setOrderToCancel] = useState<string | null>(null)
   const [page, setPage] = useState(0)
   const [dataInicial, setDataInicial] = useState('')
   const [dataFinal, setDataFinal] = useState('')
@@ -128,7 +131,20 @@ export function Pedidos() {
       itens: cartItems.map((item) => ({ itemId: item.id, quantidade: cart[item.id] })),
       pagamentos: [{ formaPagamento: payment, valor: total }],
     }
-    const options = { onSuccess: () => { setForm(false); setEditingId(null); setClientId(''); setCart({}); setHistoricalPrices({}); setPayment('PIX') } }
+    const options = {
+      onSuccess: () => {
+        setForm(false)
+        setEditingId(null)
+        setClientId('')
+        setCart({})
+        setHistoricalPrices({})
+        setPayment('PIX')
+        showToast({
+          type: 'success',
+          text: editingId ? 'Pedido atualizado com sucesso' : 'Pedido finalizado com sucesso',
+        })
+      },
+    }
     if (editingId) updateVendaMutation.mutate({ id: editingId, payload }, options)
     else createVendaMutation.mutate(payload, options)
   }
@@ -140,6 +156,17 @@ export function Pedidos() {
     setHistoricalPrices(Object.fromEntries(order.itens.map((line) => [line.itemId, Number(line.precoUnitario)])))
     setPayment(order.pagamentos[0]?.formaPagamento ?? 'PIX')
     setForm(true)
+  }
+
+  const cancelOrder = () => {
+    if (!orderToCancel || cancelVendaMutation.isPending) return
+
+    cancelVendaMutation.mutate(orderToCancel, {
+      onSuccess: () => {
+        setOrderToCancel(null)
+        showToast({ type: 'success', text: 'Pedido cancelado com sucesso' })
+      },
+    })
   }
 
   const clearFilters = () => {
@@ -160,7 +187,14 @@ export function Pedidos() {
   }
 
   return (
-    <>
+    <AlertDialog
+      open={orderToCancel !== null}
+      onOpenChange={(open, event) => {
+        if (open) return
+        if (cancelVendaMutation.isPending) return event.cancel()
+        setOrderToCancel(null)
+      }}
+    >
       <div className="mb-8 flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
         <div>
           <p className="text-[11px] font-bold tracking-[0.12em] text-primary">
@@ -187,7 +221,7 @@ export function Pedidos() {
           onMouseDown={() => setForm(false)}
         >
           <Card
-            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-white/40 p-8 shadow-2xl"
+            className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-white/40 bg-panel p-8 shadow-2xl"
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="mb-8 flex items-start justify-between">
@@ -360,88 +394,71 @@ export function Pedidos() {
           </Card>
         </div>
       )}
-      <Card className="overflow-hidden rounded-xl border shadow-sm">
-        {cancelVendaMutation.error && (
-          <p className="border-b px-5 py-3 text-base text-red-600">
-            {getApiErrorMessage(
-              cancelVendaMutation.error,
-              'Não foi possível cancelar o pedido.',
-            )}
-          </p>
-        )}
-        <div className="grid gap-4 border-b bg-muted/20 p-5 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr_1fr_auto] xl:items-end">
-          <form className="flex items-end gap-2 md:col-span-2 xl:col-span-5" onSubmit={(event) => {
-            event.preventDefault()
-            setAppliedSearch(searchInput.trim())
-            setPage(0)
-          }}>
-            <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-semibold">
-              Buscar por nome do cliente
-              <input
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Nome do cliente"
-                className="h-10 rounded-lg border bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-              />
-            </label>
-            <Button type="submit" variant="outline" className="h-10 gap-2 rounded-lg bg-transparent px-4 text-sm hover:bg-muted/50">
-              <FiSearch /> Buscar
-            </Button>
-          </form>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            Data inicial
-            <input
-              type="date"
-              value={dataInicial}
-              onChange={(event) => { setDataInicial(event.target.value); setPage(0) }}
-              className="h-10 rounded-lg border bg-background px-3 text-base font-normal"
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            Data final
-            <input
-              type="date"
-              value={dataFinal}
-              onChange={(event) => { setDataFinal(event.target.value); setPage(0) }}
-              className="h-10 rounded-lg border bg-background px-3 text-base font-normal"
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            Cliente
-            <select
-              value={clienteFiltro}
-              onChange={(event) => { setClienteFiltro(event.target.value); setPage(0) }}
-              className="h-10 rounded-lg border bg-background px-3 text-base font-normal"
-            >
-              <option value="">Todos os clientes</option>
-              {clients.map((client) => (
-                <option key={client.id} value={client.id}>
-                  {client.nome}{client.ativo ? '' : ' (inativo)'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            Status
-            <select
-              value={statusFiltro}
-              onChange={(event) => changeStatusFilter(event.target.value)}
-              className="h-10 rounded-lg border bg-background px-3 text-base font-normal"
-            >
-              <option value="">Todos</option>
-              <option value="FINALIZADA">Finalizados</option>
-              <option value="CANCELADA">Cancelados</option>
-            </select>
-          </label>
-          <Button type="button" variant="outline" className="h-10" onClick={clearFilters}>
-            Limpar filtros
-          </Button>
-          {isFetching && !isLoading ? (
-            <span className="text-sm text-muted-foreground md:col-span-2 xl:col-span-5">
-              Atualizando resultados...
-            </span>
-          ) : null}
-        </div>
+      <ListSearch
+        placeholder="Buscar por nome do cliente"
+        value={searchInput}
+        onChange={setSearchInput}
+        onSearch={(term) => {
+          setAppliedSearch(term)
+          setPage(0)
+        }}
+      />
+      <div className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr_1fr_auto] xl:items-end">
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          Data inicial
+          <input
+            type="date"
+            value={dataInicial}
+            onChange={(event) => { setDataInicial(event.target.value); setPage(0) }}
+            className="h-9 w-full min-w-0 rounded-xl border border-white/15 bg-transparent px-3 text-sm font-normal outline-none [color-scheme:dark] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
+          />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          Data final
+          <input
+            type="date"
+            value={dataFinal}
+            onChange={(event) => { setDataFinal(event.target.value); setPage(0) }}
+            className="h-9 w-full min-w-0 rounded-xl border border-white/15 bg-transparent px-3 text-sm font-normal outline-none [color-scheme:dark] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
+          />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          Cliente
+          <select
+            value={clienteFiltro}
+            onChange={(event) => { setClienteFiltro(event.target.value); setPage(0) }}
+            className="h-9 w-full min-w-0 rounded-xl border border-white/15 bg-transparent px-3 text-sm font-normal outline-none [color-scheme:dark] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
+          >
+            <option value="">Todos os clientes</option>
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.nome}{client.ativo ? '' : ' (inativo)'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          Status
+          <select
+            value={statusFiltro}
+            onChange={(event) => changeStatusFilter(event.target.value)}
+            className="h-9 w-full min-w-0 rounded-xl border border-white/15 bg-transparent px-3 text-sm font-normal outline-none [color-scheme:dark] focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/15"
+          >
+            <option value="">Todos</option>
+            <option value="FINALIZADA">Finalizados</option>
+            <option value="CANCELADA">Cancelados</option>
+          </select>
+        </label>
+        <Button type="button" variant="outline" className="h-9 rounded-xl" onClick={clearFilters}>
+          Limpar filtros
+        </Button>
+        {isFetching && !isLoading ? (
+          <span className="text-sm text-muted-foreground md:col-span-2 xl:col-span-5">
+            Atualizando resultados...
+          </span>
+        ) : null}
+      </div>
+      <Card className="overflow-hidden rounded-xl border bg-panel pt-0 shadow-sm">
         <div className="overflow-x-auto">
           <table className="text-lg [&_td]:text-lg [&_th]:text-sm">
             <thead>
@@ -519,18 +536,19 @@ export function Pedidos() {
                     <td>
                       <div className="flex items-center gap-2">
                         <button type="button" title="Editar" aria-label="Editar pedido" disabled={order.status !== 'FINALIZADA'} onClick={() => editOrder(order)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-amber-500/15 hover:text-amber-300"><FiEdit2 /></button>
-                        <button
+                        <AlertDialogTrigger
                           type="button"
                           title="Cancelar"
                           aria-label="Cancelar pedido"
                           disabled={order.status !== 'FINALIZADA' || cancelVendaMutation.isPending}
-                          onClick={() => window.confirm(
-                            `Cancelar o pedido #${order.id.slice(0, 8)}? O cancelamento preserva o histórico e não poderá ser desfeito pelo fluxo normal.`,
-                          ) && cancelVendaMutation.mutate(order.id)}
+                          onClick={() => {
+                            cancelVendaMutation.reset()
+                            setOrderToCancel(order.id)
+                          }}
                           className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
                         >
                           <FiXCircle />
-                        </button>
+                        </AlertDialogTrigger>
                       </div>
                     </td>
                   </tr>
@@ -552,6 +570,13 @@ export function Pedidos() {
         <FiShoppingBag /> Os pedidos são vinculados ao caixa aberto pelo
         backend.
       </div>
-    </>
+      <ConfirmActionDialogContent
+        itemLabel="pedido"
+        itemName={orderToCancel ? `Pedido #${orderToCancel.slice(0, 8)}` : undefined}
+        isPending={cancelVendaMutation.isPending}
+        error={cancelVendaMutation.error}
+        onConfirm={cancelOrder}
+      />
+    </AlertDialog>
   )
 }

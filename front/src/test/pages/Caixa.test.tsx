@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { Caixa } from '@/pages/Caixa'
 import { server } from '../mocks/server'
 import { renderWithProviders } from '../utils'
@@ -122,11 +123,14 @@ describe('Caixa', () => {
         })
       }),
     )
-    renderWithProviders(<Caixa />)
+    renderWithProviders(<Toaster><Caixa /></Toaster>)
 
     await user.click(await screen.findByRole('button', { name: 'Abrir caixa' }))
+    expect(screen.queryByText('Caixa aberto com sucesso')).not.toBeInTheDocument()
     await user.click(screen.getAllByRole('button', { name: 'Abrir caixa' }).at(-1)!)
     await waitFor(() => expect(openPayload).toEqual({ valorInicial: 100 }))
+    const toast = (await screen.findByText('Caixa aberto com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
 
     await user.click(await screen.findByRole('button', { name: 'Fechar caixa' }))
     const countedValue = screen.getByLabelText('Valor contado (R$)')

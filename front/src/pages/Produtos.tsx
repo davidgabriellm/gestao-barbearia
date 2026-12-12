@@ -1,22 +1,16 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FiBox, FiEdit2, FiHelpCircle, FiPlus, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog'
+import { FiBox, FiEdit2, FiPlus, FiTrash2, FiX } from 'react-icons/fi'
+import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { ListSearch } from '@/components/ListSearch'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { ConfirmActionDialogContent } from '@/components/ConfirmActionDialogContent'
 import { PaginationControls } from '@/components/PaginationControls'
 import { useAllItens } from '@/hooks/item/useAllItens'
 import { useCreateProduto } from '@/hooks/item/useCreateProduto'
@@ -55,7 +49,6 @@ export function Produtos() {
   const [modal, setModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [productToDelete, setProductToDelete] = useState<Pick<ItemResponse, 'id' | 'nome'> | null>(null)
-  const cancelDeleteButton = useRef<HTMLButtonElement>(null)
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -139,7 +132,16 @@ export function Produtos() {
           <FiPlus /> Novo produto
         </Button>
       </div>
-      <Card className="overflow-hidden rounded-2xl border shadow-sm">
+      <ListSearch
+        placeholder="Buscar produto"
+        value={searchInput}
+        onChange={setSearchInput}
+        onSearch={(term) => {
+          setAppliedSearch(term)
+          setPage(0)
+        }}
+      />
+      <Card className="overflow-hidden rounded-2xl border bg-panel pt-0 shadow-sm">
         {(activeMutation.error || inactiveMutation.error) && (
           <p className="border-b px-6 py-3 text-base text-red-600">
             {getApiErrorMessage(
@@ -148,24 +150,6 @@ export function Produtos() {
             )}
           </p>
         )}
-        <div className="flex flex-col items-stretch justify-between gap-4 border-b bg-muted/20 p-5 text-lg sm:flex-row sm:items-center">
-          <form className="flex w-full max-w-lg items-center gap-2" onSubmit={(event) => {
-            event.preventDefault()
-            setAppliedSearch(searchInput.trim())
-            setPage(0)
-          }}>
-            <input
-              aria-label="Buscar produto"
-              placeholder="Buscar produto"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            />
-            <Button type="submit" variant="outline" className="h-10 gap-2 rounded-lg bg-transparent px-4 text-sm hover:bg-muted/50">
-              <FiSearch /> Buscar
-            </Button>
-          </form>
-        </div>
         <table className="w-full min-w-150 border-collapse text-xl [&_td]:text-xl [&_th]:text-base">
           <thead className="bg-muted/40">
             <tr>
@@ -228,53 +212,13 @@ export function Produtos() {
           onPageChange={setPage}
         />
       </Card>
-      <AlertDialogContent
-        initialFocus={cancelDeleteButton}
-        className="w-[calc(100%-2rem)] justify-items-center gap-4 rounded-2xl p-6 text-center shadow-xl data-[size=default]:max-w-md sm:p-8 data-[size=default]:sm:max-w-md"
-      >
-        <AlertDialogCancel
-          aria-label="Fechar confirmação de exclusão"
-          variant="ghost"
-          size="icon-lg"
-          disabled={deleteMutation.isPending}
-          className="absolute top-3 right-3 text-muted-foreground"
-        >
-          <FiX aria-hidden="true" />
-        </AlertDialogCancel>
-        <FiHelpCircle aria-hidden="true" className="size-14 text-sky-600 dark:text-sky-300" />
-        <AlertDialogTitle className="text-xl font-semibold">
-          Você deseja realmente excluir esse produto?
-        </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm">
-          <strong className="block break-words text-foreground">{productToDelete?.nome}</strong>
-          A exclusão é permanente. Produtos com histórico devem ser inativados.
-        </AlertDialogDescription>
-        {deleteMutation.error && (
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            {getApiErrorMessage(deleteMutation.error, 'Não foi possível excluir o produto.')}
-          </p>
-        )}
-        <div className="mt-1 flex justify-center gap-3">
-          <AlertDialogAction
-            type="button"
-            variant="destructive"
-            size="lg"
-            disabled={deleteMutation.isPending}
-            onClick={confirmDelete}
-            className="h-10 min-w-20 text-sm"
-          >
-            {deleteMutation.isPending ? 'Excluindo...' : 'Sim'}
-          </AlertDialogAction>
-          <AlertDialogCancel
-            ref={cancelDeleteButton}
-            size="lg"
-            disabled={deleteMutation.isPending}
-            className="h-10 min-w-20 text-sm"
-          >
-            Não
-          </AlertDialogCancel>
-        </div>
-      </AlertDialogContent>
+      <ConfirmActionDialogContent
+        itemLabel="produto"
+        itemName={productToDelete?.nome}
+        isPending={deleteMutation.isPending}
+        error={deleteMutation.error}
+        onConfirm={confirmDelete}
+      />
       {modal && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-5" onMouseDown={() => setModal(false)}>
           <div className="relative w-full max-w-xl rounded-2xl bg-background p-8 shadow-xl" onMouseDown={(event) => event.stopPropagation()}>

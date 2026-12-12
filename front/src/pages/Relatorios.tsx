@@ -209,7 +209,7 @@ export function Relatorios() {
       </div>
       <div className="mb-5 grid gap-5 lg:grid-cols-[1.55fr_1fr]">
         <ChartCard title={`Faturamento mês a mês • ${year}`} data={monthly} />
-        <Card className="min-h-88 rounded-2xl">
+        <Card className="min-h-88 rounded-2xl bg-panel">
           <CardHeader>
             <CardTitle className="text-xl">Serviços × Produtos</CardTitle>
           </CardHeader>
@@ -223,7 +223,7 @@ export function Relatorios() {
       </div>
       <ChartCard title={`Faturamento por dia • ${monthNames[month]}`} data={daily} />
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card className="min-h-80 rounded-2xl">
+        <Card className="min-h-80 rounded-2xl bg-panel">
           <CardHeader>
             <CardTitle className="text-xl">
               Clientes que mais compraram • {monthNames[month]}
@@ -245,7 +245,7 @@ export function Relatorios() {
             )}
           </CardContent>
         </Card>
-        <Card className="min-h-80 rounded-2xl">
+        <Card className="min-h-80 rounded-2xl bg-panel">
           <CardHeader>
             <CardTitle className="text-xl">Últimas 10 vendas</CardTitle>
           </CardHeader>
@@ -274,7 +274,7 @@ export function Relatorios() {
         </Card>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card className="min-h-64 rounded-2xl">
+        <Card className="min-h-64 rounded-2xl bg-panel">
           <CardHeader>
             <CardTitle className="text-xl">Mais vendidos no mês</CardTitle>
           </CardHeader>
@@ -291,7 +291,7 @@ export function Relatorios() {
             )}
           </CardContent>
         </Card>
-        <Card className="min-h-64 rounded-2xl">
+        <Card className="min-h-64 rounded-2xl bg-panel">
           <CardHeader>
             <CardTitle className="text-xl">Formas de pagamento no mês</CardTitle>
           </CardHeader>
@@ -315,7 +315,7 @@ function ChartCard({
   data: { month?: string; day?: number; value: number }[]
 }) {
   return (
-    <Card className="min-h-88 rounded-2xl">
+    <Card className="min-h-88 rounded-2xl bg-panel">
       <CardHeader>
         <CardTitle className="text-xl">{title}</CardTitle>
       </CardHeader>
@@ -370,7 +370,7 @@ function Stat({
   detail?: string
 }) {
   return (
-    <Card className="min-h-40 gap-4 rounded-2xl p-6">
+    <Card className="min-h-40 gap-4 rounded-2xl bg-panel p-6">
       <div className="grid size-12 place-items-center rounded-xl bg-primary/10 text-xl text-primary">
         {icon}
       </div>

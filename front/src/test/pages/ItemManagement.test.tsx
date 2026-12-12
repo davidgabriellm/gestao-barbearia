@@ -131,7 +131,7 @@ describe('listagens de serviços e produtos', () => {
         }, { status: 201 })
       }),
     )
-    renderWithProviders(<Servicos />)
+    renderWithProviders(<Toaster><Servicos /></Toaster>)
 
     expect(await screen.findByText('Nenhum serviço encontrado.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Novo serviço' }))
@@ -141,6 +141,32 @@ describe('listagens de serviços e produtos', () => {
 
     await waitFor(() => expect(payload).toEqual({ nome: 'Corte', preco: 30 }))
     expect(requestUrl).toBe(`${ITEMS_URL}/servicos`)
+    const toast = (await screen.findByText('Serviço criado com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(toast?.closest('[data-slot="toast-viewport"]')).toHaveAttribute('data-position', 'top')
+    expect(screen.queryByLabelText('Nome do serviço')).not.toBeInTheDocument()
+  })
+
+  it('exibe um toast de sucesso ao salvar alterações de um serviço', async () => {
+    const user = userEvent.setup()
+    const service = { id: 'servico-1', nome: 'Corte', tipo: 'SERVICO', preco: 30, estoque: null, ativo: true }
+    let payload: unknown
+    server.use(
+      http.get(ITEMS_URL, () => HttpResponse.json({ ...pageResponse(0, 1), totalElements: 1, content: [service] })),
+      http.put(`${ITEMS_URL}/${service.id}`, async ({ request }) => {
+        payload = await request.json()
+        return HttpResponse.json({ ...service, nome: 'Corte infantil' })
+      }),
+    )
+    renderWithProviders(<Toaster><Servicos /></Toaster>)
+
+    await user.click(await screen.findByRole('button', { name: 'Editar serviço' }))
+    await user.type(screen.getByLabelText('Nome do serviço'), ' infantil')
+    await user.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+
+    const toast = (await screen.findByText('Serviço atualizado com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(payload).toEqual({ nome: 'Corte infantil', preco: 30, tipo: 'SERVICO', estoque: null })
     expect(screen.queryByLabelText('Nome do serviço')).not.toBeInTheDocument()
   })
 
@@ -190,36 +216,41 @@ describe('listagens de serviços e produtos', () => {
     await waitFor(() => expect(screen.queryByLabelText('Nome do produto')).not.toBeInTheDocument())
   })
 
-  it('confirma a exclusão do produto e exibe o toast somente após sucesso', async () => {
+  it.each([
+    { label: 'produto', capitalizedLabel: 'Produto', Page: Produtos, tipo: 'PRODUTO', nome: 'Pomada', estoque: 5 },
+    { label: 'serviço', capitalizedLabel: 'Serviço', Page: Servicos, tipo: 'SERVICO', nome: 'Corte', estoque: null },
+  ])('confirma a exclusão de $label e exibe o toast somente após sucesso', async ({ label, capitalizedLabel, Page, tipo, nome, estoque }) => {
     const user = userEvent.setup()
-    const product = { id: 'produto-1', nome: 'Pomada', tipo: 'PRODUTO', preco: 35, estoque: 5, ativo: true }
+    const item = { id: 'item-1', nome, tipo, preco: 35, estoque, ativo: true }
+    const failureMessage = `Não foi possível excluir ${nome}.`
+    const successMessage = `${capitalizedLabel} excluído com sucesso`
     let attempts = 0
     let deleted = false
     server.use(
       http.get(ITEMS_URL, () => HttpResponse.json({
         ...pageResponse(0, deleted ? 0 : 1),
         totalElements: deleted ? 0 : 1,
-        content: deleted ? [] : [product],
+        content: deleted ? [] : [item],
       })),
-      http.delete(`${ITEMS_URL}/${product.id}`, () => {
+      http.delete(`${ITEMS_URL}/${item.id}`, () => {
         attempts += 1
         if (attempts === 1) {
-          return HttpResponse.json({ message: 'Não foi possível excluir a pomada.' }, { status: 409 })
+          return HttpResponse.json({ message: failureMessage }, { status: 409 })
         }
         deleted = true
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    renderWithProviders(<Toaster><Produtos /></Toaster>)
+    renderWithProviders(<Toaster><Page /></Toaster>)
 
-    const deleteButton = await screen.findByRole('button', { name: 'Excluir produto permanentemente' })
+    const deleteButton = await screen.findByRole('button', { name: `Excluir ${label} permanentemente` })
     const openConfirmation = async () => {
       await user.click(deleteButton)
-      return within(await screen.findByRole('alertdialog', { name: 'Você deseja realmente excluir esse produto?' }))
+      return within(await screen.findByRole('alertdialog', { name: `Você deseja realmente excluir esse ${label}?` }))
     }
 
     const cancelDialog = await openConfirmation()
-    expect(cancelDialog.getByText('Pomada')).toBeVisible()
+    expect(cancelDialog.getByText(nome)).toBeVisible()
     await user.click(cancelDialog.getByRole('button', { name: 'Não' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
@@ -230,15 +261,15 @@ describe('listagens de serviços e produtos', () => {
 
     const confirmDialog = await openConfirmation()
     await user.click(confirmDialog.getByRole('button', { name: 'Sim' }))
-    expect(await confirmDialog.findByRole('alert')).toHaveTextContent('Não foi possível excluir a pomada.')
-    expect(screen.queryByText('Produto excluído com sucesso')).not.toBeInTheDocument()
+    expect(await confirmDialog.findByRole('alert')).toHaveTextContent(failureMessage)
+    expect(screen.queryByText(successMessage)).not.toBeInTheDocument()
 
     await user.click(confirmDialog.getByRole('button', { name: 'Sim' }))
-    const toast = (await screen.findByText('Produto excluído com sucesso')).closest('[data-slot="toast"]')
+    const toast = (await screen.findByText(successMessage)).closest('[data-slot="toast"]')
     expect(toast).toHaveAttribute('data-type', 'success')
     expect(toast?.closest('[data-slot="toast-viewport"]')).toHaveAttribute('data-position', 'top')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(await screen.findByText('Nenhum produto encontrado.')).toBeInTheDocument()
+    expect(await screen.findByText(`Nenhum ${label} encontrado.`)).toBeInTheDocument()
     expect(attempts).toBe(2)
   })
 })

@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse, type HttpResponseResolver } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { Pedidos } from '@/pages/Pedidos'
+import { Toaster } from '@/components/ui/toast'
 import { server } from '../mocks/server'
 import { renderWithProviders } from '../utils'
 
@@ -159,7 +160,7 @@ describe('Pedidos', () => {
         }, { status: 201 })
       }),
     )
-    renderWithProviders(<Pedidos />)
+    renderWithProviders(<Toaster><Pedidos /></Toaster>)
 
     await screen.findByText('Nenhum pedido encontrado.')
     await user.click(screen.getByRole('button', { name: 'Novo pedido' }))
@@ -171,6 +172,8 @@ describe('Pedidos', () => {
       itens: [{ itemId: 'service-1', quantidade: 1 }],
       pagamentos: [{ formaPagamento: 'DINHEIRO', valor: 30 }],
     }))
+    const toast = (await screen.findByText('Pedido finalizado com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Fechar formulário' })).not.toBeInTheDocument())
   })
 
@@ -224,14 +227,23 @@ describe('Pedidos', () => {
         return HttpResponse.json({ ...finalized, status: 'CANCELADA' })
       }),
     )
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    renderWithProviders(<Pedidos />)
+    renderWithProviders(<Toaster><Pedidos /></Toaster>)
 
     expect(await screen.findByText('Concluído')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+    expect(screen.getByRole('alertdialog', { name: 'Você deseja realmente cancelar esse pedido?' })).toHaveTextContent('Pedido #sale-2')
+    await user.click(screen.getByRole('button', { name: 'Fechar confirmação de cancelamento' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(cancelado).toBe(false)
+    expect(screen.queryByText('Pedido cancelado com sucesso')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar pedido' }))
+    await user.click(screen.getByRole('button', { name: 'Sim' }))
 
     expect(await screen.findByText('Cancelado')).toBeInTheDocument()
-    expect(window.confirm).toHaveBeenCalledOnce()
+    const toast = (await screen.findByText('Pedido cancelado com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancelar pedido' })).toBeDisabled()
   })
 })

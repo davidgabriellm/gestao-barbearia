@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { FiEdit2, FiPlus, FiScissors, FiSearch, FiTrash2, FiX } from 'react-icons/fi'
+import { FiEdit2, FiPlus, FiScissors, FiTrash2, FiX } from 'react-icons/fi'
+import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
+import { ListSearch } from '@/components/ListSearch'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { ConfirmActionDialogContent } from '@/components/ConfirmActionDialogContent'
 import { PaginationControls } from '@/components/PaginationControls'
 import { useAllItens } from '@/hooks/item/useAllItens'
 import { useCreateServico } from '@/hooks/item/useCreateServico'
@@ -15,6 +18,8 @@ import { useInactiveItem } from '@/hooks/item/useInactiveItem'
 import { useActiveItem } from '@/hooks/item/useActiveItem'
 import { useUpdateItem } from '@/hooks/item/useUpdateItem'
 import { useDeleteItem } from '@/hooks/item/useDeleteItem'
+import type { ItemResponse } from '@/hooks/item/types'
+import { showToast } from '@/lib/toast'
 import { getApiErrorMessage } from '@/services/apiError'
 
 const schema = z.object({
@@ -37,6 +42,7 @@ const formatMoneyInput = (value: string) => {
 export function Servicos() {
   const [modal, setModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [serviceToDelete, setServiceToDelete] = useState<Pick<ItemResponse, 'id' | 'nome'> | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -57,9 +63,24 @@ export function Servicos() {
   const priceField = form.register('preco')
   const submit = (data: FormData) => {
     const payload = { nome: data.nome, preco: parsePrice(data.preco) }
-    const options = { onSuccess: () => { form.reset(); setModal(false); setEditingId(null) } }
-    if (editingId) updateMutation.mutate({ id: editingId, payload: { ...payload, tipo: 'SERVICO', estoque: null } }, options)
-    else createMutation.mutate(payload, options)
+    const options = {
+      onSuccess: () => {
+        form.reset()
+        setModal(false)
+        setEditingId(null)
+        showToast({
+          type: 'success',
+          text: editingId ? 'Serviço atualizado com sucesso' : 'Serviço criado com sucesso',
+          position: 'top',
+        })
+      },
+    }
+
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, payload: { ...payload, tipo: 'SERVICO', estoque: null } }, options)
+    } else {
+      createMutation.mutate(payload, options)
+    }
   }
 
   const editService = (item: (typeof items)[number]) => {
@@ -68,8 +89,29 @@ export function Servicos() {
     setModal(true)
   }
 
+  const confirmDelete = () => {
+    if (!serviceToDelete || deleteMutation.isPending) return
+
+    deleteMutation.mutate(serviceToDelete.id, {
+      onSuccess: () => {
+        setServiceToDelete(null)
+        showToast({ type: 'success', text: 'Serviço excluído com sucesso', position: 'top' })
+      },
+    })
+  }
+
   return (
-    <>
+    <AlertDialog
+      open={serviceToDelete !== null}
+      onOpenChange={(open, event) => {
+        if (open) return
+        if (deleteMutation.isPending) {
+          event.cancel()
+          return
+        }
+        setServiceToDelete(null)
+      }}
+    >
       <div className="mb-10 flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
         <div>
           <p className="text-sm font-bold tracking-[0.12em] text-primary">GESTÃO</p>
@@ -78,33 +120,24 @@ export function Servicos() {
         </div>
         <Button size="lg" className="h-12 rounded-xl px-5 text-lg" onClick={() => { setEditingId(null); form.reset(); setModal(true) }}><FiPlus /> Novo serviço</Button>
       </div>
-      <Card className="overflow-hidden rounded-2xl border shadow-sm">
-        {(deleteMutation.error || activeMutation.error || inactiveMutation.error) && (
+      <ListSearch
+        placeholder="Buscar serviço"
+        value={searchInput}
+        onChange={setSearchInput}
+        onSearch={(term) => {
+          setAppliedSearch(term)
+          setPage(0)
+        }}
+      />
+      <Card className="overflow-hidden rounded-2xl border bg-panel pt-0 shadow-sm">
+        {(activeMutation.error || inactiveMutation.error) && (
           <p className="border-b px-6 py-3 text-base text-red-600">
             {getApiErrorMessage(
-              deleteMutation.error ?? activeMutation.error ?? inactiveMutation.error,
+              activeMutation.error ?? inactiveMutation.error,
               'Não foi possível concluir a ação no serviço.',
             )}
           </p>
         )}
-        <div className="flex flex-col items-stretch justify-between gap-4 border-b bg-muted/20 p-5 text-lg sm:flex-row sm:items-center">
-          <form className="flex w-full max-w-lg items-center gap-2" onSubmit={(event) => {
-            event.preventDefault()
-            setAppliedSearch(searchInput.trim())
-            setPage(0)
-          }}>
-            <input
-              aria-label="Buscar serviço"
-              placeholder="Buscar serviço"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            />
-            <Button type="submit" variant="outline" className="h-10 gap-2 rounded-lg bg-transparent px-4 text-sm hover:bg-muted/50">
-              <FiSearch /> Buscar
-            </Button>
-          </form>
-        </div>
         <table className="w-full min-w-125 border-collapse text-xl [&_td]:text-xl [&_th]:text-base">
           <thead className="bg-muted/40"><tr><th className="px-6 py-5 text-left">SERVIÇO</th><th className="px-6 py-5 text-left">PREÇO</th><th className="px-6 py-5 text-left">STATUS</th><th className="px-6 py-5 text-left">AÇÕES</th></tr></thead>
           <tbody>
@@ -123,7 +156,19 @@ export function Servicos() {
                 </div></td>
                 <td className="px-6 py-6"><div className="flex items-center gap-2">
                   <button type="button" title="Editar" aria-label="Editar serviço" onClick={() => editService(item)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-amber-500/15 hover:text-amber-300"><FiEdit2 /></button>
-                  <button type="button" title="Excluir permanentemente" aria-label="Excluir serviço permanentemente" disabled={deleteMutation.isPending} onClick={() => window.confirm(`Excluir permanentemente ${item.nome}? Esta ação é irreversível. Serviços com histórico devem ser inativados.`) && deleteMutation.mutate(item.id)} className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"><FiTrash2 /></button>
+                  <AlertDialogTrigger
+                    type="button"
+                    title="Excluir permanentemente"
+                    aria-label="Excluir serviço permanentemente"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => {
+                      deleteMutation.reset()
+                      setServiceToDelete(item)
+                    }}
+                    className="rounded-lg border-0 bg-transparent p-2 text-muted-foreground transition-colors hover:bg-red-500/15 hover:text-red-300"
+                  >
+                    <FiTrash2 />
+                  </AlertDialogTrigger>
                 </div></td>
               </tr>
             ))}
@@ -136,6 +181,13 @@ export function Servicos() {
           onPageChange={setPage}
         />
       </Card>
+      <ConfirmActionDialogContent
+        itemLabel="serviço"
+        itemName={serviceToDelete?.nome}
+        isPending={deleteMutation.isPending}
+        error={deleteMutation.error}
+        onConfirm={confirmDelete}
+      />
       {modal && <div className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-5" onMouseDown={() => setModal(false)}>
         <div className="relative w-full max-w-xl rounded-2xl bg-background p-8 shadow-xl" onMouseDown={(event) => event.stopPropagation()}>
           <button className="absolute right-4 top-4 text-muted-foreground" onClick={() => setModal(false)}><FiX /></button>
@@ -147,6 +199,6 @@ export function Servicos() {
           </form>
         </div>
       </div>}
-    </>
+    </AlertDialog>
   )
 }

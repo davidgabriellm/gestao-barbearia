@@ -11,6 +11,7 @@ import { useAllCaixas } from '@/hooks/caixa/useAllCaixas'
 import { useCloseCaixa } from '@/hooks/caixa/useCloseCaixa'
 import { useCurrentCaixa } from '@/hooks/caixa/useCurrentCaixa'
 import { useOpenCaixa } from '@/hooks/caixa/useOpenCaixa'
+import { showToast } from '@/lib/toast'
 
 const currency = (value: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
@@ -92,7 +93,13 @@ export function Caixa() {
   const abrir = (data: OpenForm) => {
     openMutation.mutate(
       { valorInicial: parseMoney(data.valorInicial) },
-      { onSuccess: () => { openForm.reset({ valorInicial: '100,00' }); setOpenModal(false) } },
+      {
+        onSuccess: () => {
+          openForm.reset({ valorInicial: '100,00' })
+          setOpenModal(false)
+          showToast({ type: 'success', text: 'Caixa aberto com sucesso' })
+        },
+      },
     )
   }
   const fechar = (data: CloseForm) => {
@@ -124,7 +131,7 @@ export function Caixa() {
         </p>
       )}
       <div className="grid gap-5 lg:grid-cols-[1.05fr_1fr_1fr]">
-        <Card className="min-h-40 rounded-2xl p-6">
+        <Card className="min-h-40 rounded-2xl bg-panel p-6">
           <div className="mb-6 flex items-center gap-4">
             <div className={`grid size-12 place-items-center rounded-xl ${caixaAberto ? 'bg-emerald-500/15 text-emerald-500' : 'bg-red-500/15 text-red-500'}`}>
               {caixaAberto ? <FiUnlock className="size-7" /> : <FiLock className="size-7" />}
@@ -142,12 +149,12 @@ export function Caixa() {
             </Button>
           )}
         </Card>
-        <Card className="min-h-40 rounded-2xl p-6">
+        <Card className="min-h-40 rounded-2xl bg-panel p-6">
           <p className="text-base text-muted-foreground">Vendido nesta sessão</p>
           <strong className="mt-3 block font-heading text-4xl text-primary">{currency((caixa?.dinheiro ?? 0) + (caixa?.pix ?? 0) + (caixa?.debito ?? 0) + (caixa?.credito ?? 0))}</strong>
           <span className="text-base text-muted-foreground">Entradas registradas</span>
         </Card>
-        <Card className="min-h-40 rounded-2xl p-6">
+        <Card className="min-h-40 rounded-2xl bg-panel p-6">
           <p className="text-base text-muted-foreground">Dinheiro esperado na gaveta</p>
           <strong className="mt-3 block font-heading text-4xl">{currency(caixa?.valorEsperado ?? 0)}</strong>
           <span className="text-base text-muted-foreground">Fundo + vendas em dinheiro</span>
@@ -160,13 +167,13 @@ export function Caixa() {
           ['Débito', caixa?.debito],
           ['Crédito', caixa?.credito],
         ].map(([label, value]) => (
-          <Card className="flex min-h-16 items-center justify-between rounded-2xl p-5" key={label as string}>
+          <Card className="flex min-h-16 items-center justify-between rounded-2xl bg-panel p-5" key={label as string}>
             <span className="text-lg text-muted-foreground">{label}</span>
             <strong className="text-lg">{currency(Number(value ?? 0))}</strong>
           </Card>
         ))}
       </div>
-      <Card className="mt-6 overflow-hidden rounded-2xl">
+      <Card className="mt-6 overflow-hidden rounded-2xl bg-panel">
         <div className="border-b p-6">
           <h2 className="font-heading text-2xl font-bold">Histórico de sessões</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

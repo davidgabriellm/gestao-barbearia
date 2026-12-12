@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
 import { Clientes } from '@/pages/Clientes'
 import { server } from '../mocks/server'
 import { renderWithProviders } from '../utils'
@@ -28,7 +29,7 @@ describe('formulário de clientes', () => {
 
     expect(await screen.findByText('Ana Silva')).toBeInTheDocument()
     expect(screen.getByText('Bruno Costa')).toBeInTheDocument()
-    const input = screen.getByPlaceholderText('Buscar cliente')
+    const input = screen.getByPlaceholderText('Buscar por nome ou telefone')
     await user.type(input, 'Ana')
     expect(requests).toBe(1)
     expect(screen.getByText('Bruno Costa')).toBeInTheDocument()
@@ -66,7 +67,7 @@ describe('formulário de clientes', () => {
         }, { status: 201 })
       }),
     )
-    renderWithProviders(<Clientes />)
+    renderWithProviders(<Toaster><Clientes /></Toaster>)
 
     expect(await screen.findByText('Nenhum cliente encontrado.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Novo cliente' }))
@@ -78,6 +79,37 @@ describe('formulário de clientes', () => {
     await user.click(screen.getByRole('button', { name: 'Cadastrar cliente' }))
 
     await waitFor(() => expect(payload).toEqual({ nome: 'João Silva', telefone: null }))
+    const toast = (await screen.findByText('Cliente cadastrado com sucesso')).closest('[data-slot="toast"]')
+    expect(toast).toHaveAttribute('data-type', 'success')
     await waitFor(() => expect(screen.queryByLabelText('Nome completo')).not.toBeInTheDocument())
+  })
+
+  it('exibe a confirmação por toast ao excluir um cliente', async () => {
+    const user = userEvent.setup()
+    const cliente = { id: 'cliente-1', nome: 'João Silva', telefone: null, ativo: true, visitas: 0, totalGasto: 0, ultimaVisita: null }
+    let deleted = false
+    server.use(
+      http.get(CLIENTES_URL, () => HttpResponse.json(deleted ? [] : [cliente])),
+      http.delete(`${CLIENTES_URL}/${cliente.id}`, () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderWithProviders(<Toaster><Clientes /></Toaster>)
+
+    const deleteButton = await screen.findByRole('button', { name: 'Excluir cliente permanentemente' })
+    await user.click(deleteButton)
+    expect(screen.getByRole('alertdialog', { name: 'Você deseja realmente excluir esse cliente?' })).toHaveTextContent('João Silva')
+    await user.click(screen.getByRole('button', { name: 'Não' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(deleted).toBe(false)
+    expect(screen.queryByText('Cliente excluído com sucesso')).not.toBeInTheDocument()
+
+    await user.click(deleteButton)
+    await user.click(screen.getByRole('button', { name: 'Sim' }))
+    const toast = (await screen.findByText('Cliente excluído com sucesso')).closest('[data-slot="toast"]')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(toast).toHaveAttribute('data-type', 'success')
+    expect(await screen.findByText('Nenhum cliente encontrado.')).toBeInTheDocument()
   })
 })
